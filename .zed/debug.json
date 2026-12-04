@@ -4,19 +4,7 @@
 // see: https://zed.dev/docs/debugger
 [
 	{
-		// Equivalent of `pnpm go 02/02` (i.e. `tsx 02/02.ts` from the repo root)
-		"label": "tsx 02/02",
-		"adapter": "JavaScript",
-		"type": "pwa-node",
-		"request": "launch",
-		"cwd": "$ZED_WORKTREE_ROOT",
-		"program": "$ZED_WORKTREE_ROOT/02/02.ts",
-		"runtimeExecutable": "$ZED_WORKTREE_ROOT/node_modules/.bin/tsx",
-		"console": "integratedTerminal",
-		"skipFiles": ["<node_internals>/**", "**/node_modules/**"]
-	},
-	{
-		// Same, but for whichever file is open in the editor
+		// Equivalent of `pnpm go 02/02` for whichever file is open in the editor
 		"label": "tsx current file",
 		"adapter": "JavaScript",
 		"type": "pwa-node",
@@ -25,6 +13,6 @@
 		"program": "$ZED_FILE",
 		"runtimeExecutable": "$ZED_WORKTREE_ROOT/node_modules/.bin/tsx",
 		"console": "integratedTerminal",
-		"skipFiles": ["<node_internals>/**", "**/node_modules/**"]
-	}
+		"skipFiles": ["<node_internals>/**", "**/node_modules/**"],
+	},
 ]
