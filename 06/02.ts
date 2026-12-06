@@ -169,14 +169,21 @@ async function main() {
 	const input = await readInput();
 	const graph = parseGraph(input);
 
-	let matrix = buildMatrix(graph);
+	const m = buildMatrix(graph);
+	const ms = [m];
+	ms[1] = rotate(ms[0]!);
+	ms[2] = rotate(ms[1]!);
+	ms[3] = rotate(ms[2]!);
+	ms[4] = rotate(flip(m));
+	ms[5] = rotate(ms[4]!);
+	ms[6] = rotate(ms[5]!);
+	ms[7] = rotate(ms[6]!);
 
-	for (let k = 0; k < 8; k++) {
+	for (const matrix of ms) {
 		const coords1 = findCoords(matrix, graph.get("1")!);
 		const coords2 = findCoords(matrix, graph.get("2")!);
 		const coords3 = findCoords(matrix, graph.get("3")!);
 
-		console.log({ coords1, coords2, coords3 });
 		if (
 			isSameDist(coords1, coords2, COORDS_1, COORDS_2) &&
 			isSameDist(coords1, coords3, COORDS_1, COORDS_3) &&
@@ -191,8 +198,6 @@ async function main() {
 			console.log(result.join(","));
 			return;
 		}
-
-		matrix = k === 5 ? flip(matrix) : rotate(matrix);
 	}
 
 	throw new Error("no solution");
