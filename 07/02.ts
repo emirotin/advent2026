@@ -18,75 +18,6 @@ type Rule =
 	| { type: "from"; x: number; y: number; ref: string }
 	| { type: "at"; x: number; y: number };
 
-type SymbolicExpression = readonly [number, ...Array<[symbol, number]>];
-type Expression = SymbolicExpression | number;
-
-function simplifyExp(exp: Expression): Expression | number {
-	if (typeof exp === "number") return exp;
-	let [fixed, ...symbols] = exp;
-	symbols = symbols!.filter(([_s, n]) => n !== 0);
-	return symbols.length === 0 ? fixed : ([fixed, ...symbols] as const);
-}
-
-function addExp(first: Expression, second: Expression): Expression | number {
-	if (typeof first === "number") first = [first];
-	if (typeof second === "number") second = [second];
-
-	const fixed = first[0] + second[0];
-
-	const allSymbols = new Map<symbol, number>(
-		first.slice(1) as Array<[symbol, number]>,
-	);
-	for (const [s, n] of second.slice(1) as Array<[symbol, number]>) {
-		allSymbols.set(s, n + (allSymbols.get(s) ?? 0));
-	}
-
-	const exp = [fixed, ...allSymbols.entries()] as const;
-	return simplifyExp(exp);
-}
-
-function mulExp(exp: Expression, mul: number): Expression | number {
-	if (typeof exp === "number") return exp * mul;
-
-	let [fixed, ...symbols] = exp;
-	symbols = symbols.map(([s, n]) => [s, n * mul]);
-	const newExp = [fixed * mul, ...symbols] as const;
-	return simplifyExp(newExp);
-}
-
-class Node {
-	x: Expression;
-	y: Expression;
-
-	constructor(
-		public readonly label: string,
-		public readonly rule: Rule | null,
-	) {
-		this.x = [0, [Symbol.for(`${label}.x`), 1] as const];
-		this.y = [0, [Symbol.for(`${label}.y`), 1] as const];
-	}
-	settle(x: Expression, y: Expression) {
-		this.x = x;
-		this.y = y;
-		Object.freeze(this);
-	}
-	get settled(): boolean {
-		return typeof this.x === "number" && typeof this.y === "number";
-	}
-}
-
-interface SettledNode {
-	x: number;
-	y: number;
-	settled: true;
-}
-
-interface UnsettledNode {
-	x: Expression;
-	y: Expression;
-	settled: false;
-}
-
 function parseCoords(s: string): { x: number; y: number } {
 	const parts = s.split(",");
 	if (parts.length !== 2) throw new Error("bad coords", { cause: { s } });
@@ -137,75 +68,112 @@ function parseLine(line: string): [string, Rule] {
 }
 
 function parseInput(lines: string[]) {
-	const ledger = new Map<string, Node>();
-	const rightLabels = new Set<string>();
-	const buildNode = (label: string, rule: Rule | null): Node => {
-		if (ledger.has(label)) return ledger.get(label)!;
-		const node = new Node(label, rule);
-		ledger.set(label, node);
-		return node;
-	};
+	const allVars = new Set<string>();
+	const rules: Array<[label, Rule]> = [];
 	for (const line of lines) {
 		const [label, rule] = parseLine(line);
-		buildNode(label, rule);
+		rules.push([label, rule]);
+
+		allVars.add(label);
 		switch (rule.type) {
 			case "from": {
-				rightLabels.add(rule.ref);
+				allVars.add(rule.ref);
 				break;
 			}
 			case "between": {
-				rightLabels.add(rule.first);
-				rightLabels.add(rule.second);
+				allVars.add(rule.first);
+				allVars.add(rule.second);
 			}
 		}
 	}
-	for (const label of rightLabels.values()) {
-		buildNode(label, null);
+
+	const vars = [...allVars.values()];
+	const n = vars.length;
+	const mx = Array.from({ length: rules.length }, () =>
+		Array.from({ length: n + 1 }, () => 0),
+	);
+	const my = Array.from({ length: rules.length }, () =>
+		Array.from({ length: n + 1 }, () => 0),
+	);
+
+	for (let rowIndex = 0; rowIndex < rules.length; rowIndex++) {
+		const [label, rule] = rules[rowIndex]!;
+		const rx = mx[rowIndex]!;
+		const ry = my[rowIndex]!;
+		const i = vars.indexOf(label);
+		rx[i] = 1;
+		ry[i] = 1;
+
+		switch (rule.type) {
+			case "at": {
+				rx[n] = rule.x;
+				ry[n] = rule.y;
+				break;
+			}
+			case "from": {
+				const j = vars.indexOf(rule.ref);
+				rx[j] = -1;
+				ry[j] = -1;
+				rx[n] = rule.x;
+				ry[n] = rule.y;
+				break;
+			}
+			case "between": {
+				const j = vars.indexOf(rule.first);
+				const k = vars.indexOf(rule.second);
+				rx[j] = -1 / 2;
+				rx[k] = -1 / 2;
+				ry[j] = -1 / 2;
+				ry[k] = -1 / 2;
+				break;
+			}
+		}
 	}
-	return ledger;
+
+	return { vars, mx, my };
 }
 
-function settleNode(
-	ledger: Map<string, Node>,
-	label: string,
-): SettledNode | UnsettledNode {
-	const node = ledger.get(label);
-	if (!node) throw new Error("not found", { cause: { label } });
+type Matrix = number[][];
+type Vars = string[];
 
-	if (node.settled) return node as SettledNode;
-
-	const rule = node.rule;
-	if (!rule) return node as UnsettledNode;
-
-	switch (rule.type) {
-		case "at": {
-			node.settle(rule.x, rule.y);
-			break;
-		}
-		case "from": {
-			const ref = settleNode(ledger, rule.ref);
-			node.settle(addExp(ref.x, rule.x), addExp(ref.y, rule.y));
-			break;
-		}
-		case "between": {
-			const first = settleNode(ledger, rule.first);
-			const second = settleNode(ledger, rule.second);
-			node.settle(
-				mulExp(addExp(first.x, second.x), 1 / 2),
-				mulExp(addExp(first.y, second.y), 1 / 2),
-			);
-		}
+function resolveVar(m: Matrix, vs: Vars, v: string, value: number) {
+	const col = vs.indexOf(v);
+	for (const row of m) {
+		const [c] = row.splice(col, 1);
+		const n = row.length;
+		row[n - 1]! -= value * c!;
 	}
+	vs.splice(col, 0);
+}
 
-	return node.settled ? (node as SettledNode) : (node as UnsettledNode);
+function solveMatrix(m: Matrix, vs: Vars, target: string) {
+	let rowIndex = 0;
+	while (rowIndex < m.length) {
+		const row = m[rowIndex]!;
+		const lhs = row.slice(0, -1);
+		const rhs = row.at(-1)!;
+		if (lhs.filter((x) => x !== 0).length > 1) {
+			rowIndex++;
+			continue;
+		}
+		const i = lhs.findIndex((x) => x !== 0);
+		if (i < 0 && rhs !== 0) throw new Error("unsolvable", { cause: { row } });
+		if (i < 0 && rhs === 0) {
+			m.splice(rowIndex, 1);
+			continue;
+		}
+		const value = rhs / row[i]!;
+		if (vs[i] === target) return value;
+		resolveVar(m, vs, vs[i]!, value);
+	}
 }
 
 async function main() {
 	const input = await readInput();
-	const nodes = parseInput(input);
-
-	const x = settleNode(nodes, "X");
-	console.log([x.x, x.y]);
+	const { vars, mx, my } = parseInput(input);
+	const x = solveMatrix(mx, vars, "X");
+	const y = solveMatrix(my, vars, "Y");
+	console.log(x, y);
 }
 
 void main().catch(console.error);
