@@ -1,5 +1,3 @@
-import fs from "fs/promises";
-
 const SEED = "nhvfdcbj";
 const PASSWORD_START = 1241;
 const PASSWORD_LENGTH = 16;
