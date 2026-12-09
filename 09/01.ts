@@ -79,11 +79,17 @@ function settle(grid: Grid, r: number, c: number): boolean | undefined {
 		set("J");
 		return true;
 	}
-	if (connectsLeftStrict && connectsRightStrict) {
+	if (
+		(connectsLeftStrict && connectsRightStrict) ||
+		(isWallTop && isWallBottom && (connectsLeftStrict || connectsRightStrict))
+	) {
 		set("-");
 		return true;
 	}
-	if (connectsTopStrict && connectsBottomStrict) {
+	if (
+		(connectsTopStrict && connectsBottomStrict) ||
+		(isWallLeft && isWallRight && (connectsTopStrict || connectsBottomStrict))
+	) {
 		set("|");
 		return true;
 	}
@@ -105,6 +111,30 @@ function settle(grid: Grid, r: number, c: number): boolean | undefined {
 	}
 }
 
+const pricePerCell: Record<Cell, number> = {
+	"|": 2,
+	"-": 3,
+	F: 5,
+	"7": 7,
+	L: 11,
+	J: 13,
+	".": 0,
+	"#": 0,
+};
+
+function price(grid: Grid) {
+	let res = 0;
+	for (let r = 1; r < grid.rows - 1; r++) {
+		for (let c = 1; c < grid.columns; c++) {
+			const f = 1 + (r - 1) + (c - 1) * 1000;
+
+			res += f * pricePerCell[grid.data[r]![c]!];
+		}
+	}
+
+	return res;
+}
+
 async function main() {
 	const input = await readInput();
 	const grid = parseInput(input);
@@ -122,6 +152,8 @@ async function main() {
 	for (const row of grid.data) {
 		console.log(row.join(""));
 	}
+
+	console.log(price(grid));
 }
 
 void main().catch(console.error);
