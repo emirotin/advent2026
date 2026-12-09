@@ -156,6 +156,25 @@ function reduceCell(
 	const left = at(r, c - 1);
 	const right = at(r, c + 1);
 
+	if (hasRight(left) && hasLeft(right)) {
+		return { v: "-" as const, changed: true };
+	}
+	if (hasBottom(top) && hasTop(bottom)) {
+		return { v: "|" as const, changed: true };
+	}
+	if (hasRight(left) && hasTop(bottom)) {
+		return { v: "7" as const, changed: true };
+	}
+	if (hasLeft(right) && hasTop(bottom)) {
+		return { v: "F" as const, changed: true };
+	}
+	if (hasRight(left) && hasBottom(top)) {
+		return { v: "J" as const, changed: true };
+	}
+	if (hasLeft(right) && hasBottom(top)) {
+		return { v: "L" as const, changed: true };
+	}
+
 	if (cannotConnectRight(left)) {
 		newV = newV.filter((c) => !hasLeft(c));
 	}
@@ -198,7 +217,7 @@ function print(grid: WorkingGrid) {
 	for (let r = 1; r < grid.rows - 1; r++) {
 		console.log(
 			grid.data[r]!.slice(1, -1)
-				.map((c) => (Array.isArray(c) ? "." : c))
+				.map((c) => (Array.isArray(c) ? c.length : c))
 				.join(""),
 		);
 	}
@@ -210,7 +229,6 @@ async function main() {
 	const parsedGrid = parseInput(input);
 
 	let grid = prepareGrid(parsedGrid);
-	print(grid);
 
 	let changed = true;
 	while (changed) {
@@ -220,18 +238,16 @@ async function main() {
 		if (resF.changed) {
 			changed = true;
 			grid = resF.grid;
-			print(grid);
 		}
 
 		const resR = reduce(grid);
 		if (resR.changed) {
 			changed = true;
 			grid = resR.grid;
-			print(grid);
 		}
 	}
 
-	print(grid);
+	console.log(price(grid));
 }
 
 void main().catch(console.error);
