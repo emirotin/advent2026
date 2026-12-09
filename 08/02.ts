@@ -2,24 +2,22 @@ const SEED = "nhvfdcbj";
 const PASSWORD_START = 1241; // + 100000000000000;
 const PASSWORD_LENGTH = 16;
 
+function backtrack(k: number) {
+	if (k < 1) throw new Error("wrong", { cause: { k } });
+	if (k <= SEED.length) return k;
+	const m = k - SEED.length;
+	const n = Math.floor((Math.sqrt(8 * m + 1) - 1) / 2);
+	const shift = m - (n * (n + 1)) / 2;
+	return backtrack(2 * n - shift);
+}
+
 async function main() {
-	let a = SEED.split("");
-	let n = 1;
-	let len = a.length;
-	while (len < PASSWORD_START + PASSWORD_LENGTH) {
-		a.push(...a.slice(0, n).reverse());
-		a = a.slice(1);
-		len += n;
-		n++;
+	let result = "";
+	for (let i = PASSWORD_START; i < PASSWORD_START + PASSWORD_LENGTH; i++) {
+		const k = backtrack(i);
+		result += SEED.at(k - 1);
 	}
-
-	// we've shifted start by n-1
-
-	console.log(
-		a.slice(PASSWORD_START - n, PASSWORD_START - n + PASSWORD_LENGTH).join(""),
-	);
-
-	// console.log(a.slice(0, 200).join(""));
+	console.log(result);
 }
 
 void main().catch(console.error);
