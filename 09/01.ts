@@ -56,10 +56,12 @@ function settle(grid: Grid, r: number, c: number): boolean | undefined {
 	const connectsTopSoft = top === "." || connectsTopStrict;
 	const connectsBottomSoft = bottom === "." || connectsBottomStrict;
 
-	const isWallTop = top === "#" || !hasBottom.includes(top);
-	const isWallBottom = bottom === "#" || !hasTop.includes(bottom);
-	const isWallRight = right === "#" || !hasLeft.includes(right);
-	const isWallLeft = left === "#" || !hasRight.includes(left);
+	const isWallTop = top === "#" || (top !== "." && !hasBottom.includes(top));
+	const isWallBottom =
+		bottom === "#" || (bottom !== "." && !hasTop.includes(bottom));
+	const isWallRight =
+		right === "#" || (right !== "." && !hasLeft.includes(right));
+	const isWallLeft = left === "#" || (left !== "." && !hasRight.includes(left));
 
 	if (isWallTop && isWallLeft && connectsRightSoft && connectsBottomSoft) {
 		set("F");
