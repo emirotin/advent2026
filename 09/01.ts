@@ -5,16 +5,23 @@ async function readInput() {
 	return input.split("\n");
 }
 
-type Cell = "." | "#" | "-" | "|" | "F" | "7" | "L" | "J";
+const unknown = ".";
+const obstacle = "#";
+type Obstacle = typeof obstacle;
+type FilledCell = "-" | "|" | "F" | "7" | "L" | "J";
+type Unknown = typeof unknown;
+type ParsedCell = FilledCell | Obstacle | Unknown;
+type GridCell = FilledCell | Obstacle | readonly FilledCell[];
 
 function parseInput(lines: string[]) {
 	const rows = lines.length + 2;
 	const columns = lines[0]!.length + 2;
 	const parsedLines = lines.map((line) => [
 		"#" as const,
-		...(line.split("") as Cell[]),
+		...(line.split("") as ParsedCell[]),
 		"#" as const,
 	]);
+
 	return {
 		rows,
 		columns,
@@ -26,134 +33,205 @@ function parseInput(lines: string[]) {
 	};
 }
 
-type Grid = ReturnType<typeof parseInput>;
+type ParsedGrid = ReturnType<typeof parseInput>;
 
-const hasRight: Cell[] = ["-", "F", "L"] as const;
-const hasLeft: Cell[] = ["-", "J", "7"] as const;
-const hasTop: Cell[] = ["|", "J", "L"] as const;
-const hasBottom: Cell[] = ["|", "F", "7"] as const;
-
-function settle(grid: Grid, r: number, c: number): boolean | undefined {
-	const at = (r: number, c: number) => grid.data[r]![c]!;
-	const set = (v: Cell) => {
-		grid.data[r]![c] = v;
-	};
-
-	if (at(r, c) !== ".") return;
-
-	const top = at(r - 1, c);
-	const bottom = at(r + 1, c);
-	const left = at(r, c - 1);
-	const right = at(r, c + 1);
-
-	const connectsRightStrict = hasLeft.includes(right);
-	const connectsLeftStrict = hasRight.includes(left);
-	const connectsTopStrict = hasBottom.includes(top);
-	const connectsBottomStrict = hasTop.includes(bottom);
-
-	const connectsRightSoft = right === "." || connectsRightStrict;
-	const connectsLeftSoft = left === "." || connectsLeftStrict;
-	const connectsTopSoft = top === "." || connectsTopStrict;
-	const connectsBottomSoft = bottom === "." || connectsBottomStrict;
-
-	const isWallTop = top === "#" || (top !== "." && !hasBottom.includes(top));
-	const isWallBottom =
-		bottom === "#" || (bottom !== "." && !hasTop.includes(bottom));
-	const isWallRight =
-		right === "#" || (right !== "." && !hasLeft.includes(right));
-	const isWallLeft = left === "#" || (left !== "." && !hasRight.includes(left));
-
-	if (isWallTop && isWallLeft && connectsRightSoft && connectsBottomSoft) {
-		set("F");
-		return true;
-	}
-	if (isWallTop && isWallRight && connectsLeftSoft && connectsBottomSoft) {
-		set("7");
-		return true;
-	}
-	if (isWallBottom && isWallLeft && connectsTopSoft && connectsRightSoft) {
-		set("L");
-		return true;
-	}
-	if (isWallBottom && isWallRight && connectsTopSoft && connectsLeftSoft) {
-		set("J");
-		return true;
-	}
-	if (
-		(connectsLeftStrict && connectsRightStrict) ||
-		(isWallTop && isWallBottom && (connectsLeftStrict || connectsRightStrict))
-	) {
-		set("-");
-		return true;
-	}
-	if (
-		(connectsTopStrict && connectsBottomStrict) ||
-		(isWallLeft && isWallRight && (connectsTopStrict || connectsBottomStrict))
-	) {
-		set("|");
-		return true;
-	}
-	if (connectsRightStrict && connectsBottomStrict) {
-		set("F");
-		return true;
-	}
-	if (connectsLeftStrict && connectsBottomStrict) {
-		set("7");
-		return true;
-	}
-	if (connectsTopStrict && connectsRightStrict) {
-		set("L");
-		return true;
-	}
-	if (connectsTopStrict && connectsLeftStrict) {
-		set("J");
-		return true;
-	}
-}
-
-const pricePerCell: Record<Cell, number> = {
+const pricePerCell: Record<FilledCell, number> = {
 	"|": 2,
 	"-": 3,
 	F: 5,
 	"7": 7,
 	L: 11,
 	J: 13,
-	".": 0,
-	"#": 0,
 };
 
-function price(grid: Grid) {
+function price(grid: WorkingGrid) {
 	let res = 0;
 	for (let r = 1; r < grid.rows - 1; r++) {
 		for (let c = 1; c < grid.columns; c++) {
 			const f = 1 + (r - 1) + (c - 1) * 1000;
 
-			res += f * pricePerCell[grid.data[r]![c]!];
+			const cell = grid.data[r]![c]!;
+			res +=
+				f *
+				(cell == obstacle || Array.isArray(cell)
+					? 0
+					: pricePerCell[cell as FilledCell]);
 		}
 	}
 
 	return res;
 }
 
-async function main() {
-	const input = await readInput();
-	const grid = parseInput(input);
+function prepareGrid(grid: ParsedGrid) {
+	const newData = grid.data.map((row) =>
+		row.map((cell) =>
+			cell === unknown
+				? (["-", "|", "F", "L", "7", "J"] as readonly FilledCell[])
+				: cell,
+		),
+	);
 
-	let changed = true;
-	while (changed) {
-		changed = false;
-		for (let r = 1; r < grid.rows - 1; r++) {
-			for (let c = 1; c < grid.columns - 1; c++) {
-				changed ||= Boolean(settle(grid, r, c));
+	return {
+		rows: grid.rows,
+		columns: grid.columns,
+		data: newData,
+	};
+}
+
+type WorkingGrid = ReturnType<typeof prepareGrid>;
+
+function clone(grid: WorkingGrid) {
+	return {
+		rows: grid.rows,
+		columns: grid.columns,
+		data: grid.data.map((row) =>
+			row.map((c) =>
+				Array.isArray(c)
+					? (c.slice() as readonly FilledCell[])
+					: (c as FilledCell | Obstacle),
+			),
+		),
+	};
+}
+
+function flatten(grid: WorkingGrid): { grid: WorkingGrid; changed: boolean } {
+	const newGrid = clone(grid);
+	let changed = false;
+
+	for (let r = 1; r < newGrid.rows - 1; r++) {
+		const row = newGrid.data[r]!;
+		for (let c = 1; c < newGrid.columns - 1; c++) {
+			if (Array.isArray(row[c]) && row[c]?.length === 1) {
+				row[c] = row[c]![0]! as FilledCell;
+				changed = true;
 			}
 		}
 	}
 
-	for (const row of grid.data) {
-		console.log(row.join(""));
+	return { grid: newGrid, changed };
+}
+
+const hasRight = (cell: GridCell) =>
+	cell !== obstacle &&
+	!Array.isArray(cell) &&
+	["-", "F", "L"].includes(cell as FilledCell);
+const hasLeft = (cell: GridCell) =>
+	cell !== obstacle &&
+	!Array.isArray(cell) &&
+	["-", "J", "7"].includes(cell as FilledCell);
+const hasTop = (cell: GridCell) =>
+	cell !== obstacle &&
+	!Array.isArray(cell) &&
+	["|", "J", "L"].includes(cell as FilledCell);
+const hasBottom = (cell: GridCell) =>
+	cell !== obstacle &&
+	!Array.isArray(cell) &&
+	["|", "F", "7"].includes(cell as FilledCell);
+
+const cannotConnectRight = (cell: GridCell) =>
+	!Array.isArray(cell) &&
+	(cell === obstacle || !["-", "F", "L"].includes(cell as FilledCell));
+const cannotConnectLeft = (cell: GridCell) =>
+	!Array.isArray(cell) &&
+	(cell === obstacle || !["-", "J", "7"].includes(cell as FilledCell));
+const cannotConnectTop = (cell: GridCell) =>
+	!Array.isArray(cell) &&
+	(cell === obstacle || !["|", "J", "L"].includes(cell as FilledCell));
+const cannotConnectBottom = (cell: GridCell) =>
+	!Array.isArray(cell) &&
+	(cell === obstacle || !["|", "F", "7"].includes(cell as FilledCell));
+
+function reduceCell(
+	grid: WorkingGrid,
+	r: number,
+	c: number,
+): { v: GridCell; changed: boolean } {
+	const at = (r: number, c: number) => grid.data[r]![c]!;
+	const v = at(r, c);
+	if (!Array.isArray(v)) return { v, changed: false };
+
+	let newV = [...v] as FilledCell[];
+	const top = at(r - 1, c);
+	const bottom = at(r + 1, c);
+	const left = at(r, c - 1);
+	const right = at(r, c + 1);
+
+	if (cannotConnectRight(left)) {
+		newV = newV.filter((c) => !hasLeft(c));
+	}
+	if (cannotConnectLeft(right)) {
+		newV = newV.filter((c) => !hasRight(c));
+	}
+	if (cannotConnectBottom(top)) {
+		newV = newV.filter((c) => !hasTop(c));
+	}
+	if (cannotConnectTop(bottom)) {
+		newV = newV.filter((c) => !hasBottom(c));
 	}
 
-	console.log(price(grid));
+	return newV.length < v.length
+		? {
+				v: newV,
+				changed: true,
+			}
+		: { v, changed: false };
+}
+
+function reduce(grid: WorkingGrid): { grid: WorkingGrid; changed: boolean } {
+	const newGrid = clone(grid);
+	let changed = false;
+
+	for (let r = 1; r < grid.rows - 1; r++) {
+		for (let c = 1; c < newGrid.columns - 1; c++) {
+			const res = reduceCell(newGrid, r, c);
+			if (res.changed) {
+				newGrid.data[r]![c] = res.v;
+				changed = true;
+			}
+		}
+	}
+
+	return { grid: newGrid, changed };
+}
+
+function print(grid: WorkingGrid) {
+	for (let r = 1; r < grid.rows - 1; r++) {
+		console.log(
+			grid.data[r]!.slice(1, -1)
+				.map((c) => (Array.isArray(c) ? "." : c))
+				.join(""),
+		);
+	}
+	console.log();
+}
+
+async function main() {
+	const input = await readInput();
+	const parsedGrid = parseInput(input);
+
+	let grid = prepareGrid(parsedGrid);
+	print(grid);
+
+	let changed = true;
+	while (changed) {
+		changed = false;
+
+		const resF = flatten(grid);
+		if (resF.changed) {
+			changed = true;
+			grid = resF.grid;
+			print(grid);
+		}
+
+		const resR = reduce(grid);
+		if (resR.changed) {
+			changed = true;
+			grid = resR.grid;
+			print(grid);
+		}
+	}
+
+	print(grid);
 }
 
 void main().catch(console.error);
